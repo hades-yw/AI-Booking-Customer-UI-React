@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import type { CustomerDetails, Merchant, PaymentMethodId, Quote, SelectedSchedule, ServicePackage } from "../types";
+import type { BookingAnswerInput, CustomerDetails, Merchant, PaymentMethodId, Quote, SelectedSchedule, ServicePackage } from "../types";
 
 // ─── BOOKING FLOW STATE ──────────────────────────────────────────────────────
 // Carries the in-progress booking (chosen package, schedule, customer info)
@@ -16,6 +16,8 @@ interface BookingFlowState {
   paymentMethod: PaymentMethodId;
   couponCode: string | null;
   quote: Quote | null;
+  answers: BookingAnswerInput[];
+  houseRulesAccepted: boolean;
 }
 
 interface BookingFlowContextValue extends BookingFlowState {
@@ -24,6 +26,8 @@ interface BookingFlowContextValue extends BookingFlowState {
   setCustomer: (customer: CustomerDetails) => void;
   setPaymentMethod: (method: PaymentMethodId) => void;
   setCoupon: (couponCode: string | null, quote: Quote | null) => void;
+  setAnswers: (answers: BookingAnswerInput[]) => void;
+  setHouseRulesAccepted: (accepted: boolean) => void;
   clearSavedDraft: () => void;
   reset: () => void;
 }
@@ -39,6 +43,8 @@ const initialState: BookingFlowState = {
   paymentMethod: "card",
   couponCode: null,
   quote: null,
+  answers: [],
+  houseRulesAccepted: false,
 };
 
 const BookingFlowContext = createContext<BookingFlowContextValue | undefined>(undefined);
@@ -54,7 +60,7 @@ function restoreDraft(): BookingFlowState {
     }
     // Quotes can become stale while the customer is authenticating. The
     // confirmation page fetches a fresh authoritative quote after restore.
-    return { ...saved.state, quote: null, couponCode: null };
+    return { ...initialState, ...saved.state, quote: null, couponCode: null };
   } catch {
     sessionStorage.removeItem(DRAFT_STORAGE_KEY);
     return initialState;
@@ -73,7 +79,7 @@ export function BookingFlowProvider({ children }: { children: ReactNode }) {
   }, [state]);
 
   const startBooking = useCallback((merchant: Merchant, pkg: ServicePackage) => {
-    setState((prev) => ({ ...prev, merchant, pkg, schedule: null, customer: null, couponCode: null, quote: null }));
+    setState((prev) => ({ ...prev, merchant, pkg, schedule: null, customer: null, couponCode: null, quote: null, answers: [], houseRulesAccepted: false }));
   }, []);
 
   const setSchedule = useCallback((schedule: SelectedSchedule) => {
@@ -94,6 +100,15 @@ export function BookingFlowProvider({ children }: { children: ReactNode }) {
     setState((prev) => ({ ...prev, couponCode, quote }));
   }, []);
 
+  const setAnswers = useCallback((answers: BookingAnswerInput[]) => {
+    // Answers change price and duration, so any applied coupon/quote is stale.
+    setState((prev) => ({ ...prev, answers, couponCode: null, quote: null }));
+  }, []);
+
+  const setHouseRulesAccepted = useCallback((houseRulesAccepted: boolean) => {
+    setState((prev) => ({ ...prev, houseRulesAccepted }));
+  }, []);
+
   const clearSavedDraft = useCallback(() => sessionStorage.removeItem(DRAFT_STORAGE_KEY), []);
 
   const reset = useCallback(() => {
@@ -102,8 +117,8 @@ export function BookingFlowProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ ...state, startBooking, setSchedule, setCustomer, setPaymentMethod, setCoupon, clearSavedDraft, reset }),
-    [state, startBooking, setSchedule, setCustomer, setPaymentMethod, setCoupon, clearSavedDraft, reset],
+    () => ({ ...state, startBooking, setSchedule, setCustomer, setPaymentMethod, setCoupon, setAnswers, setHouseRulesAccepted, clearSavedDraft, reset }),
+    [state, startBooking, setSchedule, setCustomer, setPaymentMethod, setCoupon, setAnswers, setHouseRulesAccepted, clearSavedDraft, reset],
   );
 
   return <BookingFlowContext.Provider value={value}>{children}</BookingFlowContext.Provider>;

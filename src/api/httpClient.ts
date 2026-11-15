@@ -2,8 +2,11 @@ import type { ApiClient } from "./client";
 import { ApiError } from "./client";
 import { formatLocalNaiveTime, toISODate } from "../lib/date";
 import type {
+  AnswerAdjustment,
   AuthUser,
+  BookingAnswerInput,
   BookingConfirmation,
+  BookingQuestion,
   BookingReceipt,
   BookingSummary,
   CreateBookingPayload,
@@ -113,6 +116,14 @@ function localNaiveToUtcIso(localNaiveIso: string, timeZone: string): string {
   const renderedAsUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
   const offsetMs = renderedAsUtc - asUtc;
   return new Date(asUtc - offsetMs).toISOString();
+}
+
+function toWireAnswers(answers: BookingAnswerInput[] | undefined) {
+  return (answers ?? []).map((a) => ({
+    question_id: a.questionId,
+    choice_id: a.choiceId,
+    text_value: a.textValue,
+  }));
 }
 
 interface BackendUser {
@@ -227,6 +238,8 @@ interface BackendOption {
   description: string | null;
   price: string | number | null;
   pricing_basis?: string | null;
+  duration_mode?: string | null;
+  base_duration_minutes?: number | null;
 }
 
 interface BackendPackage {
@@ -235,7 +248,30 @@ interface BackendPackage {
   description: string | null;
   price: string | number | null;
   pricing_basis?: string | null;
+  duration_mode?: string | null;
+  base_duration_minutes?: number | null;
   options: BackendOption[];
+}
+
+interface BackendQuestionChoice {
+  id: number;
+  label: string;
+  price_adjustment?: string | number | null;
+  price_adjustment_pct?: string | number | null;
+  duration_adjustment_minutes?: number | null;
+  display_order?: number;
+  is_active?: boolean;
+}
+
+interface BackendQuestion {
+  id: number;
+  label: string;
+  description?: string | null;
+  input_type: string;
+  is_required: boolean;
+  display_order?: number;
+  is_active?: boolean;
+  choices?: BackendQuestionChoice[];
 }
 
 interface BackendService {
@@ -244,6 +280,11 @@ interface BackendService {
   description: string | null;
   price: string | number | null;
   pricing_basis?: string | null;
+  duration_mode?: string | null;
+  base_duration_minutes?: number | null;
+  house_rules?: string | null;
+  house_rules_required?: boolean;
+  questions?: BackendQuestion[];
   packages: BackendPackage[];
 }
 
@@ -312,17 +353,49 @@ function toBusinessHours(hours: BackendTenant["business_hours"]): Merchant["busi
   return result;
 }
 
+function toDurationMode(mode: string | null | undefined): "fixed" | "flexible" {
+  return mode === "flexible" ? "flexible" : "fixed";
+}
+
 function toPricingBasis(basis: string | null | undefined): "flat" | "per_hour" {
   return basis === "per_hour" ? "per_hour" : "flat";
 }
 
-function toServices(services: BackendService[], defaultSessionLength: number): Service[] {
+// The tenant response returns every question/choice (including deactivated
+// ones) in no guaranteed order, so filter and sort here.
+export function toQuestions(questions: BackendQuestion[] | undefined): BookingQuestion[] {
+  const byOrder = <T extends { display_order?: number; id: number }>(a: T, b: T) =>
+    (a.display_order ?? 0) - (b.display_order ?? 0) || a.id - b.id;
+  return (questions ?? [])
+    .filter((q) => q.is_active !== false)
+    .sort(byOrder)
+    .map((q) => ({
+      id: q.id,
+      label: q.label,
+      description: q.description ?? undefined,
+      inputType: (["dropdown", "yes_no", "text", "notes"].includes(q.input_type) ? q.input_type : "text") as BookingQuestion["inputType"],
+      isRequired: q.is_required,
+      choices: (q.choices ?? [])
+        .filter((c) => c.is_active !== false)
+        .sort(byOrder)
+        .map((c) => ({
+          id: c.id,
+          label: c.label,
+          priceAdjustment: Number(c.price_adjustment ?? 0),
+          priceAdjustmentPct: Number(c.price_adjustment_pct ?? 0),
+          durationAdjustmentMinutes: c.duration_adjustment_minutes ?? 0,
+        })),
+    }));
+}
+
+export function toServices(services: BackendService[], defaultSessionLength: number): Service[] {
   return (services ?? []).map((service) => {
     const price = Number(service.price ?? 0);
     const packages = (service.packages ?? []).map((pkg) => ({
       id: String(pkg.id),
       name: pkg.name,
-      duration: defaultSessionLength,
+      duration: pkg.base_duration_minutes ?? 0,
+      durationMode: toDurationMode(pkg.duration_mode),
       price: Number(pkg.price ?? 0),
       desc: pkg.description ?? service.description ?? "",
       pricingBasis: toPricingBasis(pkg.pricing_basis),
@@ -331,18 +404,26 @@ function toServices(services: BackendService[], defaultSessionLength: number): S
         name: opt.name,
         desc: opt.description ?? "",
         price: Number(opt.price ?? 0),
+        duration: opt.base_duration_minutes ?? 0,
+        durationMode: toDurationMode(opt.duration_mode),
         pricingBasis: toPricingBasis(opt.pricing_basis),
       })),
     }));
+    const durationMode = service.duration_mode === "flexible" ? "flexible" : "fixed";
     return {
       id: String(service.id),
       name: service.name,
       desc: service.description ?? "",
       price,
-      duration: defaultSessionLength,
+      duration: service.base_duration_minutes ?? defaultSessionLength,
       packages,
       pricingBasis: toPricingBasis(service.pricing_basis),
-    };
+      durationMode,
+      baseDurationMinutes: service.base_duration_minutes ?? undefined,
+      houseRules: service.house_rules ?? undefined,
+      houseRulesRequired: service.house_rules_required ?? false,
+      questions: toQuestions(service.questions),
+    } satisfies Service;
   });
 }
 
@@ -409,7 +490,7 @@ function tenantToMerchant(tenant: BackendTenant): Merchant {
 }
 
 interface BackendQuoteLine {
-  type: "service" | "package" | "option";
+  type: "service" | "package" | "option" | "answer_modifier";
   id: number;
   name: string;
   amount: string | number;
@@ -421,6 +502,15 @@ interface BackendQuoteResponse {
   currency: string;
   billable_duration_minutes: number;
   bonus_duration_minutes: number;
+  estimated_duration_minutes?: number | null;
+  answer_adjustments?: {
+    question_id: number;
+    choice_id: number;
+    choice_label: string;
+    price_adjustment: string | number;
+    price_adjustment_pct: string | number;
+    duration_adjustment_minutes: number;
+  }[];
   lines: BackendQuoteLine[];
   subtotal: string | number;
   peak_adjustment: string | number;
@@ -435,6 +525,17 @@ function toQuote(res: BackendQuoteResponse): Quote {
     currency: res.currency,
     billableDurationMinutes: res.billable_duration_minutes,
     bonusDurationMinutes: res.bonus_duration_minutes,
+    estimatedDurationMinutes: res.estimated_duration_minutes ?? undefined,
+    answerAdjustments: (res.answer_adjustments ?? []).map(
+      (a): AnswerAdjustment => ({
+        questionId: a.question_id,
+        choiceId: a.choice_id,
+        choiceLabel: a.choice_label,
+        priceAdjustment: Number(a.price_adjustment),
+        priceAdjustmentPct: Number(a.price_adjustment_pct),
+        durationAdjustmentMinutes: a.duration_adjustment_minutes,
+      }),
+    ),
     lines: res.lines.map((line) => ({
       type: line.type,
       name: line.name,
@@ -471,7 +572,14 @@ interface BackendPublicBookingSlotOption {
   option_name_snapshot?: string | null;
 }
 
+interface BackendPublicBookingAnswer {
+  question_label_snapshot: string;
+  choice_label_snapshot?: string | null;
+  text_value?: string | null;
+}
+
 interface BackendPublicBookingSlot {
+  answers?: BackendPublicBookingAnswer[];
   service_name_snapshot?: string | null;
   package_name_snapshot?: string | null;
   staff_name?: string | null;
@@ -528,6 +636,9 @@ function toBookingReceipt(res: BackendPublicBooking, merchant: Merchant): Bookin
       packageName: slot.package_name_snapshot ?? undefined,
       staffName: slot.staff_name ?? undefined,
       optionNames: slot.options.map((o) => o.option_name_snapshot).filter((n): n is string => Boolean(n)),
+      answers: (slot.answers ?? [])
+        .map((a) => ({ question: a.question_label_snapshot, answer: a.choice_label_snapshot ?? a.text_value ?? "" }))
+        .filter((a) => a.answer),
     })),
     totalAmount: Number(res.total_amount),
     discountAmount: Number(res.discount_amount),
@@ -656,6 +767,7 @@ export const httpApiClient: ApiClient = {
         package_id: req.packageId,
         option_ids: req.optionIds,
         coupon_code: req.couponCode,
+        answers: toWireAnswers(req.answers),
       }),
     });
     return toQuote(res);
@@ -693,10 +805,13 @@ export const httpApiClient: ApiClient = {
           pax: 1,
           coupon_code: payload.couponCode || undefined,
           remarks: payload.customer.notes || undefined,
+          house_rules_accepted: payload.houseRulesAccepted,
           slots: [
             {
               start_time: localNaiveToUtcIso(schedule.startTime, payload.tenantTimezone),
-              duration_minutes: payload.pkg.duration,
+              // Flexible services send no duration; the server computes it from the answers.
+              duration_minutes: payload.pkg.durationMode === "flexible" ? undefined : payload.pkg.duration,
+              answers: toWireAnswers(payload.answers),
               service_id: payload.serviceId,
               package_id: firstPackageId ? Number(firstPackageId) : undefined,
               option_ids: payload.optionIds,

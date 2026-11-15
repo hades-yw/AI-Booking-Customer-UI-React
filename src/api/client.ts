@@ -1,5 +1,6 @@
 import type {
   AuthUser,
+  BookingAnswerInput,
   BookingConfirmation,
   BookingReceipt,
   BookingSummary,
@@ -32,11 +33,12 @@ export interface ApiClient {
     request: {
       startTimeLocalNaive: string;
       tenantTimezone: string;
-      durationMinutes: number;
+      durationMinutes?: number; // omitted for flexible-duration services
       serviceId: number;
       packageId?: number;
       optionIds: number[];
       couponCode?: string;
+      answers?: BookingAnswerInput[];
     },
   ): Promise<Quote>;
   createBooking(payload: CreateBookingPayload): Promise<BookingConfirmation>;

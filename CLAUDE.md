@@ -83,6 +83,14 @@ The toggle only renders when `getStaff` returns a non-empty list — some tenant
 
 Selecting a slot in either mode calls `setSchedule` (`BookingFlowContext`) with a `SelectedSchedule` — `{date, slot, startTime, endTime}` always, plus optional `staffId`/`staffName` when set in staff mode. `ConfirmationPage`/`CheckoutPage` render a "Staff" row only when `staffName` is present. **`startTime`/`endTime` on `TimeSlot`/`SelectedSchedule` are tenant-local naive ISO strings as returned by the backend (see the backend CLAUDE.md's Availability endpoints section) — never fed through `new Date(iso)` for display (that would apply the browser's own timezone on top); `httpClient.ts`'s `formatSlotLabel` parses the clock-time portion directly instead.** `getQuote`/`createBooking` convert these to UTC via `localNaiveToUtcIso` before submitting, for either mode.
 
+### Booking questions, flexible duration, house rules
+Per-service, merchant-configured (Admin UI) features the backend exposes on each `ServiceResponse` in the public tenant response (`GET /public/tenants/{slug}`):
+- **Questions** (`Service.questions`, mapped by `toQuestions` in `httpClient.ts`, which drops inactive items and sorts by `display_order`). Input types: `dropdown`/`yes_no` (pick a choice; choices may add a flat RM amount, a % of the subtotal, and minutes) and `text`/`notes` (free text). `features/booking/QuestionsForm.tsx` renders them below the slot grid on `BookingPage`; "Proceed" is blocked until required ones are answered (`hasUnansweredRequired` in `lib/booking.ts`). Answers live in `BookingFlowContext` (`answers`, persisted in the sessionStorage draft) and are sent as `answers: [{question_id, choice_id, text_value}]` on both quote and booking requests. Changing answers clears the applied quote/coupon.
+- **Flexible duration** (`durationMode: "flexible"` + `baseDurationMinutes`): the client must send **no** `duration_minutes` (never 0) — see `requestedDuration` in `lib/booking.ts`; the server computes it. The UI shows `~N min` from `Quote.estimatedDurationMinutes` (`durationLabel`). Quote lines can now be `answer_modifier`; `Quote.answerAdjustments` mirrors the backend's `answer_adjustments` dicts.
+- **Package/option durations** are additive and use the same `durationMode`/`baseDurationMinutes` fields: `ServicePackageTier.duration` / `ServiceOption.duration` are the minutes each adds (0 if none — no longer the tenant default). `combineDuration` (`lib/booking.ts`, mirrors backend `app/utils/duration.py`) sums service + checked packages + checked options, and the booking is flexible if the service **or any checked package/option** is flexible (then no `duration_minutes` is sent).
+- **House rules** (`houseRules` sanitized HTML, `houseRulesRequired`): shown on `CheckoutPage` with an acceptance checkbox that gates "Confirm Booking" when required; sent as `house_rules_accepted`. The backend still enforces this with a 400, whose `detail` is shown via the existing submit-error state.
+- Receipts (`BookingReceiptPage`) list the snapshotted answers per item.
+
 ### Directory layout
 ```
 src/
@@ -102,7 +110,7 @@ src/
 ```
 
 ### State/context
-- `BookingFlowContext` holds the in-progress booking for the duration of the booking flow only: the selected `ServicePackage` (already resolved per the pricing model above — the base service plus whichever packages and options were checked, and the resulting total), schedule, customer details, and payment method. It is not persisted server-side: directly linking to or refreshing `/checkout` without completing the earlier steps redirects to the landing page, since there's no session to restore it from.
+- `BookingFlowContext` holds the in-progress booking for the duration of the booking flow only: the selected `ServicePackage` (already resolved per the pricing model above — the base service plus whichever packages and options were checked, and the resulting total), schedule, customer details, payment method, question answers, and house-rules acceptance. It is not persisted server-side: directly linking to or refreshing `/checkout` without completing the earlier steps redirects to the landing page, since there's no session to restore it from.
 - `FavoritesContext` holds favorited merchants in-memory, per session (not persisted).
 - `AuthContext` holds auth/session state, backed by the `ApiClient` auth methods (`login`, `register`, `getMe`, `updateProfile`, `forgotPassword`, `resetPassword`).
 

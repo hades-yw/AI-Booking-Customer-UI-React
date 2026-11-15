@@ -11,6 +11,7 @@ import { TopNav } from '../components/layout/TopNav';
 import { PrimaryButton } from '../components/ui/PrimaryButton';
 import { Row } from '../components/ui/Row';
 import { useBookingFlow } from '../context/BookingFlowContext';
+import { cleanAnswers } from '../lib/booking';
 import { formatDate } from '../lib/date';
 import { formatCurrency } from '../lib/style';
 import type { BookingConfirmation } from '../types';
@@ -20,7 +21,7 @@ const labels: Record<Option,string> = {venue:'Pay at venue', full:'Pay in full o
 
 export function CheckoutPage() {
   const navigate=useNavigate();
-  const {merchant,pkg,schedule,customer,paymentMethod,couponCode,quote,clearSavedDraft,reset}=useBookingFlow();
+  const {merchant,pkg,schedule,customer,paymentMethod,couponCode,quote,answers,houseRulesAccepted,setHouseRulesAccepted,clearSavedDraft,reset}=useBookingFlow();
   const availability = useBookingAvailability(merchant?.id);
   const options = availability.options;
   const [option,setOption]=useState<Option>('venue');
@@ -29,19 +30,29 @@ export function CheckoutPage() {
   useEffect(()=>{if(options)setOption(options.options.includes('venue')?'venue':options.options[0]||'venue');},[options]);
   if(!merchant||!pkg||!schedule||!customer)return <Navigate to="/" replace/>;
   const total=quote?.totalAmount??pkg.total;
+  const service=merchant.services.find(s=>s.id===pkg.id);
+  const houseRules=service?.houseRules;
+  const houseRulesRequired=Boolean(houseRules&&service?.houseRulesRequired);
+  const sentAnswers=cleanAnswers(answers);
+  const answerSummary=sentAnswers.flatMap(a=>{
+    const question=service?.questions?.find(q=>q.id===a.questionId);
+    const value=a.textValue??question?.choices.find(c=>c.id===a.choiceId)?.label;
+    return question&&value?[{question:question.label,value}]:[];
+  });
   const dueNow=option==='venue'?0:option==='deposit'?Math.min(total,(options?.deposit_sen||0)/100):total;
   async function submit(){
+    if(houseRulesRequired&&!houseRulesAccepted)return;
     if(!availability.available||!merchant||!pkg||!schedule||!customer||!options?.options.includes(option))return;
     setSubmitting(true);setError('');
     try{
       if(!customer.email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email))throw new Error('Enter a valid email on the details step.');
-      const fingerprint=JSON.stringify([merchant.id,pkg,schedule,customer.phone,customer.email,option,couponCode]);
+      const fingerprint=JSON.stringify([merchant.id,pkg,schedule,customer.phone,customer.email,option,couponCode,sentAnswers,houseRulesAccepted]);
       const storageKey='booking-request:'+fingerprint;
       requestKey.current=sessionStorage.getItem(storageKey)||crypto.randomUUID();sessionStorage.setItem(storageKey,requestKey.current);
       const result=await api.createBooking({tenantSlug:merchant.id,tenantTimezone:merchant.timezone??'Asia/Kuala_Lumpur',
         merchant,pkg,schedule,customer,paymentMethod,paymentOption:option,requestKey:requestKey.current,
         serviceId:Number(pkg.id),packageId:pkg.selectedPackages[0]?Number(pkg.selectedPackages[0].id):undefined,
-        optionIds:pkg.selectedOptions.map(o=>Number(o.id)),couponCode:couponCode||undefined});
+        optionIds:pkg.selectedOptions.map(o=>Number(o.id)),couponCode:couponCode||undefined,answers:sentAnswers,houseRulesAccepted:Boolean(houseRules)&&houseRulesAccepted});
       sessionStorage.removeItem(storageKey);
       setConfirmation(result);
       if(result.bookingAccessToken)sessionStorage.setItem(`booking-access:${result.id}`,result.bookingAccessToken);
@@ -67,13 +78,14 @@ export function CheckoutPage() {
     </main></PageContainer>;
   }
   return <PageContainer><TopNav title="Checkout"/><main className="mx-auto w-full max-w-3xl space-y-5 p-5 pb-28">
-    <section className={shell}><h1 className="mb-4 text-xl font-bold">Review your booking</h1><Row label="Business" value={merchant.name}/><Row label="Service" value={pkg.name}/><Row label="Date" value={formatDate(schedule.date)}/><Row label="Time" value={schedule.slot}/><Row label="Customer" value={customer.name}/><Row label="Email" value={customer.email||'-'}/><Row label="Phone" value={customer.phone}/></section>
+    <section className={shell}><h1 className="mb-4 text-xl font-bold">Review your booking</h1><Row label="Business" value={merchant.name}/><Row label="Service" value={pkg.name}/><Row label="Date" value={formatDate(schedule.date)}/><Row label="Time" value={schedule.slot}/><Row label="Customer" value={customer.name}/><Row label="Email" value={customer.email||'-'}/><Row label="Phone" value={customer.phone}/>{answerSummary.map(a=><Row key={a.question} label={a.question} value={a.value}/>)}</section>
+    {houseRules&&<section className={shell}><h2 className="mb-3 font-bold">House rules</h2><div className="mb-3 max-h-48 overflow-y-auto text-sm text-ink-600" dangerouslySetInnerHTML={{__html:houseRules}}/><label className="flex cursor-pointer items-start gap-2 text-sm font-semibold"><input type="checkbox" className="mt-1" checked={houseRulesAccepted} onChange={e=>setHouseRulesAccepted(e.target.checked)}/><span>I have read and accept the house rules{houseRulesRequired&&<span className="text-red-500"> *</span>}</span></label></section>}
     <section className={shell}><h2 className="mb-3 font-bold">How would you like to pay?</h2><BookingAvailabilityNotice availability={availability}/>
       <div className="space-y-3">{options?.options.map(o=><label key={o} className="flex cursor-pointer items-center gap-3 rounded-xl border border-ink-100 p-4"><input type="radio" name="payment-option" checked={option===o} onChange={()=>setOption(o)}/><span>{labels[o]}{o==='deposit'?` · up to ${formatCurrency(options.deposit_sen/100)}`:''}</span></label>)}</div>
       <p className="mt-3 text-sm text-ink-500">{option==='venue'?'Your booking is confirmed without online payment. Pay the business at your appointment.':'You will continue to Billplz to choose FPX, card or an available wallet. Confirmation follows verified payment.'}</p>
     </section>
     <section className={shell}><h2 className="mb-3 font-bold">Payment breakdown</h2>{quote?.lines.map((line,i)=><Row key={i} label={line.name} value={formatCurrency(line.amount)}/>)}{quote&&quote.discountAmount>0&&<Row label="Discount" value={'−'+formatCurrency(quote.discountAmount)}/>}<Row label="Booking total" value={formatCurrency(total)} bold/><Row label="Pay online now" value={formatCurrency(dueNow)} bold/><Row label="Due at venue" value={formatCurrency(total-dueNow)}/></section>
     <p className="flex items-center gap-2 text-sm text-ink-500"><Shield size={18}/>Payment details are entered on Billplz.</p>{error&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-red-700">{error}</p>}
-    <PrimaryButton fullWidth onClick={()=>void submit()} disabled={!availability.available||submitting||!schedule.startTime||!options?.options.includes(option)}>{!availability.available?'Booking unavailable':submitting?'Creating booking…':dueNow>0?`Continue to payment · ${formatCurrency(dueNow)}`:'Confirm · pay at venue'}</PrimaryButton>
+    <PrimaryButton fullWidth onClick={()=>void submit()} disabled={!availability.available||(houseRulesRequired&&!houseRulesAccepted)||submitting||!schedule.startTime||!options?.options.includes(option)}>{!availability.available?'Booking unavailable':submitting?'Creating booking…':dueNow>0?`Continue to payment · ${formatCurrency(dueNow)}`:'Confirm · pay at venue'}</PrimaryButton>
   </main><BottomActionBar><span className="text-sm">Booking total {formatCurrency(total)} · Online now {formatCurrency(dueNow)}</span></BottomActionBar></PageContainer>;
 }

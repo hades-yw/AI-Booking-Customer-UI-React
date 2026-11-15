@@ -10,10 +10,11 @@ vi.mock('../api/httpClient', () => ({ paymentApi: { options: mocks.options, chec
 vi.mock('../context/AuthContext', () => ({ useAuth: () => ({ user: null }) }));
 vi.mock('../api', () => ({ api: { createBooking: mocks.create } }));
 vi.mock('../context/BookingFlowContext', () => ({ useBookingFlow: () => ({
-  merchant: { id: 'salon', name: 'Salon', timezone: 'Asia/Kuala_Lumpur' },
+  merchant: { id: 'salon', name: 'Salon', timezone: 'Asia/Kuala_Lumpur', services: [] },
   pkg: { id: '1', name: 'Service', total: 100, selectedPackages: [], selectedOptions: [] },
   schedule: { date: '2026-11-10', slot: '10:00', startTime: '2026-11-10T02:00:00Z' },
   customer: { name: 'Customer', phone: '0123456789', email: 'customer@example.com' },
+  answers: [], houseRulesAccepted: false, setHouseRulesAccepted: vi.fn(),
   clearSavedDraft: vi.fn(), reset: vi.fn(),
 }) }));
 const active = { options: ['venue'], deposit_sen: 0, gateway: null, booking_available: true };

@@ -14,8 +14,10 @@ import { useBookingFlow } from "../context/BookingFlowContext";
 import { CalendarPanel } from "../features/booking/CalendarPanel";
 import { DateStrip } from "../features/booking/DateStrip";
 import { ModeToggle, type ScheduleMode } from "../features/booking/ModeToggle";
+import { QuestionsForm } from "../features/booking/QuestionsForm";
 import { StaffPicker } from "../features/booking/StaffPicker";
 import { TimeSlotGrid } from "../features/booking/TimeSlotGrid";
+import { cleanAnswers, durationLabel, hasUnansweredRequired, questionsFor, requestedDuration } from "../lib/booking";
 import { formatDate, toISODate } from "../lib/date";
 import { formatCurrency, gradientStyle } from "../lib/style";
 import { useAsync } from "../lib/useAsync";
@@ -56,7 +58,7 @@ function PackageSummaryCard({
   className?: string;
 }) {
   const [showBreakdown, setShowBreakdown] = useState(false);
-  const displayTotal = quote ? quote.totalAmount - quote.processingFee : pkg.total;
+  const displayTotal = quote ? quote.totalAmount : pkg.total;
   return (
     <div style={gradientStyle(merchant.gradient)} className={`rounded-[20px] p-4 ${className}`}>
       <div className="flex items-start justify-between gap-2">
@@ -73,7 +75,7 @@ function PackageSummaryCard({
       <div className="flex items-center justify-between">
         <div className="flex items-center gap-1.5 text-white/75">
           <Clock size={13} />
-          <span className="text-[13px]">{pkg.duration} min</span>
+          <span className="text-[13px]">{durationLabel(pkg, quote)}</span>
         </div>
         <div className="text-right">
           <span className="text-xl font-black text-white">
@@ -129,6 +131,9 @@ function PackageSummaryCard({
               {quote.discountAmount > 0 && (
                 <BreakdownRow label="Discount" value={`-${formatCurrency(quote.discountAmount)}`} />
               )}
+              {quote.processingFee > 0 && (
+                <BreakdownRow label="Processing fee" value={formatCurrency(quote.processingFee)} />
+              )}
             </>
           ) : (
             <>
@@ -165,7 +170,7 @@ function nextDates(count: number): string[] {
 
 export function BookingPage() {
   const navigate = useNavigate();
-  const { merchant, pkg, setSchedule } = useBookingFlow();
+  const { merchant, pkg, setSchedule, answers, setAnswers } = useBookingFlow();
   const bookingAvailability = useBookingAvailability(merchant?.id);
 
   // "By Date" mode state (existing flow, unchanged)
@@ -260,13 +265,14 @@ export function BookingPage() {
         ? api.getQuote(merchant.id, {
             startTimeLocalNaive: activeSlot.startTime,
             tenantTimezone: merchant.timezone ?? "Asia/Kuala_Lumpur",
-            durationMinutes: pkg.duration,
+            durationMinutes: requestedDuration(pkg),
             serviceId: Number(pkg.id),
             packageId: pkg.selectedPackages[0] ? Number(pkg.selectedPackages[0].id) : undefined,
             optionIds: pkg.selectedOptions.map((o) => Number(o.id)),
+            answers: cleanAnswers(answers),
           })
         : Promise.resolve(null),
-    [activeSlot?.startTime, merchant?.id, pkg?.id],
+    [activeSlot?.startTime, merchant?.id, pkg?.id, JSON.stringify(answers)],
   );
   const quoteLoading = Boolean(activeSlot) && quoteFetchLoading;
 
@@ -322,6 +328,9 @@ export function BookingPage() {
     setCustomStaffDay({ date: isoDate, staff });
   };
 
+  const questions = questionsFor(merchant, pkg);
+  const answersIncomplete = hasUnansweredRequired(questions, answers);
+
   const currentSelection =
     mode === "date"
       ? day && selectedSlot
@@ -332,7 +341,7 @@ export function BookingPage() {
         : null;
 
   const handleProceed = () => {
-    if (!bookingAvailability.available) return;
+    if (!bookingAvailability.available || answersIncomplete) return;
     if (mode === "date") {
       if (!day || !selectedSlot) return;
       setSchedule({
@@ -455,6 +464,8 @@ export function BookingPage() {
               </div>
             </>
           )}
+
+          {questions.length > 0 && <QuestionsForm questions={questions} answers={answers} onChange={setAnswers} />}
         </div>
 
         <aside className="hidden shrink-0 lg:sticky lg:top-6 lg:block lg:w-80">
@@ -478,8 +489,11 @@ export function BookingPage() {
             ) : (
               <p className="m-0 mb-4 text-xs text-ink-400">Pick a date and time to continue.</p>
             )}
+            {answersIncomplete && (
+              <p className="m-0 mb-4 text-xs text-red-500">Please answer the required questions.</p>
+            )}
             <BookingAvailabilityNotice availability={bookingAvailability}/>
-            <PrimaryButton fullWidth disabled={!bookingAvailability.available || !currentSelection} onClick={handleProceed}>
+            <PrimaryButton fullWidth disabled={!bookingAvailability.available || !currentSelection || answersIncomplete} onClick={handleProceed}>
               Proceed to Confirmation <ArrowRight size={16} />
             </PrimaryButton>
           </div>
@@ -487,6 +501,7 @@ export function BookingPage() {
       </div>
 
       <BottomActionBar className="lg:hidden">
+        {answersIncomplete && <p className="m-0 mb-2 px-1 text-xs text-red-500">Please answer the required questions.</p>}
         {currentSelection && (
           <div className="mb-2.5 flex justify-between px-1">
             <span className="text-xs text-ink-400">Selected</span>
@@ -497,7 +512,7 @@ export function BookingPage() {
           </div>
         )}
         <BookingAvailabilityNotice availability={bookingAvailability}/>
-        <PrimaryButton fullWidth disabled={!bookingAvailability.available || !currentSelection} onClick={handleProceed}>
+        <PrimaryButton fullWidth disabled={!bookingAvailability.available || !currentSelection || answersIncomplete} onClick={handleProceed}>
           Proceed to Confirmation <ArrowRight size={16} />
         </PrimaryButton>
       </BottomActionBar>

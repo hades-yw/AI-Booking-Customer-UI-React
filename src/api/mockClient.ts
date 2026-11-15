@@ -193,8 +193,9 @@ export const mockApiClient: ApiClient = {
     return delay(
       {
         currency: "MYR",
-        billableDurationMinutes: req.durationMinutes,
+        billableDurationMinutes: req.durationMinutes ?? 60,
         bonusDurationMinutes: 0,
+        answerAdjustments: [],
         lines: [],
         subtotal,
         peakAdjustment: 0,

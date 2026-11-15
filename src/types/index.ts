@@ -26,6 +26,9 @@ export interface ServiceOption {
   name: string;
   desc: string;
   price: number; // additive on top of service price + package price
+  // Minutes this add-on adds to the booking (0 when it has no duration of its own).
+  duration?: number;
+  durationMode?: DurationMode; // "flexible" makes the whole booking's duration server-computed
   // "per_hour" scales `price` by duration/60 server-side (app/utils/pricing.py::price_for_basis on
   // the backend) — the flat additive sum shown client-side doesn't account for that. Undefined
   // (e.g. mock data) is treated as "flat".
@@ -35,12 +38,42 @@ export interface ServiceOption {
 export interface ServicePackageTier {
   id: string;
   name: string;
-  duration: number; // minutes
+  duration: number; // minutes this package adds on top of the service duration (0 if none)
+  durationMode?: DurationMode; // "flexible" makes the whole booking's duration server-computed
   price: number; // additive on top of the parent service's price
   desc: string;
   options: ServiceOption[];
   pricingBasis?: "flat" | "per_hour";
 }
+
+export type QuestionInputType = "dropdown" | "yes_no" | "text" | "notes";
+
+export interface QuestionChoice {
+  id: number;
+  label: string;
+  priceAdjustment: number; // flat RM added to the price
+  priceAdjustmentPct: number; // % of the subtotal added
+  durationAdjustmentMinutes: number;
+}
+
+export interface BookingQuestion {
+  id: number;
+  label: string;
+  description?: string;
+  inputType: QuestionInputType;
+  isRequired: boolean;
+  choices: QuestionChoice[];
+}
+
+// One customer answer, as sent to the quote/booking endpoints: `choiceId` for
+// dropdown/yes_no questions, `textValue` for text/notes questions.
+export interface BookingAnswerInput {
+  questionId: number;
+  choiceId?: number;
+  textValue?: string;
+}
+
+export type DurationMode = "fixed" | "flexible";
 
 export interface Service {
   id: string;
@@ -53,6 +86,14 @@ export interface Service {
   duration: number; // minutes; used when booking the service directly with no package chosen
   packages: ServicePackageTier[]; // optional drill-down; can be empty
   pricingBasis?: "flat" | "per_hour";
+  // "flexible" services have no fixed duration: the server computes it from
+  // `baseDurationMinutes` plus the chosen answers' duration adjustments, so
+  // `duration` is only the base used for display.
+  durationMode?: DurationMode;
+  baseDurationMinutes?: number;
+  houseRules?: string; // sanitized HTML
+  houseRulesRequired?: boolean;
+  questions?: BookingQuestion[];
 }
 
 // The bookable unit carried through the booking flow: a service, plus
@@ -70,6 +111,7 @@ export interface ServicePackage {
   selectedPackages: ServicePackageTier[];
   selectedOptions: ServiceOption[];
   total: number;
+  durationMode?: DurationMode;
 }
 
 export interface Merchant {
@@ -166,15 +208,28 @@ export interface PaymentMethod {
 // here is a preview only, never trusted as the final charged amount.
 
 export interface QuoteLine {
-  type: "service" | "package" | "option";
+  type: "service" | "package" | "option" | "answer_modifier";
   name: string;
   amount: number;
   pricingBasis: "per_hour" | "flat";
 }
 
+// One answer choice that changed the price and/or duration (backend
+// QuoteResponse.answer_adjustments).
+export interface AnswerAdjustment {
+  questionId: number;
+  choiceId: number;
+  choiceLabel: string;
+  priceAdjustment: number;
+  priceAdjustmentPct: number;
+  durationAdjustmentMinutes: number;
+}
+
 export interface Quote {
   currency: string;
   billableDurationMinutes: number;
+  estimatedDurationMinutes?: number; // flexible services only
+  answerAdjustments: AnswerAdjustment[];
   bonusDurationMinutes: number;
   lines: QuoteLine[];
   subtotal: number;
@@ -215,6 +270,8 @@ export interface CreateBookingPayload {
   packageId?: number;
   optionIds: number[];
   couponCode?: string;
+  answers: BookingAnswerInput[];
+  houseRulesAccepted: boolean;
 }
 
 export interface AuthUser {
@@ -265,6 +322,8 @@ export interface BookingReceiptItem {
   packageName?: string;
   staffName?: string;
   optionNames: string[];
+  // Question/answer pairs as snapshotted when the booking was made.
+  answers: { question: string; answer: string }[];
 }
 
 // A past booking fetched by tenant slug + booking number for the

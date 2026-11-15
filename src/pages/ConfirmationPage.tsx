@@ -15,6 +15,7 @@ import { TextField } from "../components/ui/TextField";
 import { useBookingFlow } from "../context/BookingFlowContext";
 import { useAuth } from "../context/AuthContext";
 import { CouponInput } from "../features/booking/CouponInput";
+import { cleanAnswers, durationLabel, requestedDuration } from "../lib/booking";
 import { formatDate } from "../lib/date";
 import { formatCurrency } from "../lib/style";
 import type { Quote } from "../types";
@@ -75,7 +76,7 @@ function QuoteLineItems({ pkg, quote }: { pkg: NonNullable<ReturnType<typeof use
 export function ConfirmationPage() {
   const navigate = useNavigate();
   const { authenticated, user } = useAuth();
-  const { merchant, pkg, schedule, setCustomer, couponCode, quote, setCoupon } = useBookingFlow();
+  const { merchant, pkg, schedule, setCustomer, couponCode, quote, setCoupon, answers } = useBookingFlow();
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [email, setEmail] = useState("");
@@ -111,7 +112,8 @@ export function ConfirmationPage() {
       .getQuote(merchant.id, {
         startTimeLocalNaive: schedule.startTime,
         tenantTimezone: merchant.timezone ?? "Asia/Kuala_Lumpur",
-        durationMinutes: pkg.duration,
+        durationMinutes: requestedDuration(pkg),
+        answers: cleanAnswers(answers),
         serviceId: Number(pkg.id),
         packageId: pkg.selectedPackages[0] ? Number(pkg.selectedPackages[0].id) : undefined,
         optionIds: pkg.selectedOptions.map((o) => Number(o.id)),
@@ -150,7 +152,8 @@ export function ConfirmationPage() {
     const result = await api.getQuote(merchant.id, {
       startTimeLocalNaive: schedule.startTime,
       tenantTimezone: merchant.timezone ?? "Asia/Kuala_Lumpur",
-      durationMinutes: pkg.duration,
+      durationMinutes: requestedDuration(pkg),
+        answers: cleanAnswers(answers),
       serviceId: Number(pkg.id),
       packageId: pkg.selectedPackages[0] ? Number(pkg.selectedPackages[0].id) : undefined,
       optionIds: pkg.selectedOptions.map((o) => Number(o.id)),
@@ -162,7 +165,7 @@ export function ConfirmationPage() {
 
   const handleClearCoupon = () => setCoupon(null, null);
 
-  const displayTotal = quote ? quote.totalAmount - quote.processingFee : pkg.total;
+  const displayTotal = quote ? quote.totalAmount : pkg.total;
 
   return (
     <PageContainer withBottomBarSpacing>
@@ -183,10 +186,13 @@ export function ConfirmationPage() {
                 <Row label="Date" value={formatDate(schedule.date)} />
                 <Row label="Time" value={schedule.slot} />
                 {schedule.staffName && <Row label="Staff" value={schedule.staffName} />}
-                <Row label="Duration" value={`${pkg.duration} min`} />
+                <Row label="Duration" value={durationLabel(pkg, quote)} />
                 <QuoteLineItems pkg={pkg} quote={quote} />
                 {quote && quote.discountAmount > 0 && (
                   <Row label="Discount" value={`-${formatCurrency(quote.discountAmount)}`} accent />
+                )}
+                {quote && quote.processingFee > 0 && (
+                  <Row label="Processing fee" value={formatCurrency(quote.processingFee)} />
                 )}
                 {quoteError && <p className="text-xs font-medium text-red-500">{quoteError}</p>}
                 <div className="border-t border-ink-100 pt-2.5">
@@ -258,10 +264,13 @@ export function ConfirmationPage() {
                 <Row label="Date" value={formatDate(schedule.date)} />
                 <Row label="Time" value={schedule.slot} />
                 {schedule.staffName && <Row label="Staff" value={schedule.staffName} />}
-                <Row label="Duration" value={`${pkg.duration} min`} />
+                <Row label="Duration" value={durationLabel(pkg, quote)} />
                 <QuoteLineItems pkg={pkg} quote={quote} />
                 {quote && quote.discountAmount > 0 && (
                   <Row label="Discount" value={`-${formatCurrency(quote.discountAmount)}`} accent />
+                )}
+                {quote && quote.processingFee > 0 && (
+                  <Row label="Processing fee" value={formatCurrency(quote.processingFee)} />
                 )}
                 {quoteError && <p className="text-xs font-medium text-red-500">{quoteError}</p>}
                 <div className="border-t border-ink-100 pt-2.5">

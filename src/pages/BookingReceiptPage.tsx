@@ -157,6 +157,9 @@ export function BookingReceiptPage() {
                     {item.packageName && <Row label="Package" value={item.packageName} />}
                     {item.staffName && <Row label="Staff" value={item.staffName} />}
                     {item.optionNames.length > 0 && <Row label="Add-ons" value={item.optionNames.join(", ")} />}
+                    {item.answers.map((a) => (
+                      <Row key={a.question} label={a.question} value={a.answer} />
+                    ))}
                   </div>
                 ))}
                 <Row label="Date" value={formatUtcDate(receipt.startTime)} />

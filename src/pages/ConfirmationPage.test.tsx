@@ -13,10 +13,10 @@ const mocks = vi.hoisted(() => ({
 vi.mock('../api', () => ({ api: { getQuote: vi.fn(() => Promise.reject(new Error('quote unavailable'))) } }));
 vi.mock('../context/AuthContext', () => ({ useAuth: () => mocks.auth }));
 vi.mock('../context/BookingFlowContext', () => ({ useBookingFlow: () => ({
-  merchant: { id: 'salon', name: 'Salon', timezone: 'Asia/Kuala_Lumpur' },
+  merchant: { id: 'salon', name: 'Salon', timezone: 'Asia/Kuala_Lumpur', services: [] },
   pkg: { id: '1', name: 'Service', duration: 60, price: 100, total: 100, selectedPackages: [], selectedOptions: [] },
   schedule: { date: '2030-01-07', slot: '10:00 AM', startTime: '2030-01-07T10:00:00' },
-  customer: null, couponCode: null, quote: null,
+  customer: null, couponCode: null, quote: null, answers: [],
   setCustomer: mocks.setCustomer, setCoupon: mocks.setCoupon,
 }) }));
 

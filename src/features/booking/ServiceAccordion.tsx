@@ -2,7 +2,8 @@ import { ChevronDown } from "lucide-react";
 import { useState } from "react";
 import { Card } from "../../components/ui/Card";
 import { formatCurrency } from "../../lib/style";
-import type { Service, ServiceOption, ServicePackage, ServicePackageTier } from "../../types";
+import { combineDuration } from "../../lib/booking";
+import type { DurationMode, Service, ServiceOption, ServicePackage, ServicePackageTier } from "../../types";
 
 interface ServiceAccordionProps {
   services: Service[];
@@ -85,9 +86,9 @@ function ServiceCard({
   const packagesTotal = selectedPackages.reduce((sum, p) => sum + p.price, 0);
   const optionsTotal = selectedOptions.reduce((sum, o) => sum + o.price, 0);
   const total = service.price + packagesTotal + optionsTotal;
-  const duration = selectedPackages.length
-    ? Math.max(...selectedPackages.map((p) => p.duration))
-    : service.duration;
+  const serviceFlexible = service.durationMode === "flexible";
+  const { duration, durationMode } = combineDuration(service, selectedPackages, selectedOptions);
+  const flexible = durationMode === "flexible";
 
   const handleBook = () => {
     if (bookingDisabled) return;
@@ -100,6 +101,7 @@ function ServiceCard({
       selectedPackages,
       selectedOptions,
       total,
+      durationMode,
     });
   };
 
@@ -114,6 +116,7 @@ function ServiceCard({
         <div className="min-w-0">
           <p className="m-0 text-sm font-bold text-ink-900">{service.name}</p>
           {service.desc && <p className="mt-0.5 text-xs text-ink-500">{service.desc}</p>}
+          {serviceFlexible && <p className="mt-0.5 text-[11px] text-ink-400">About {service.duration} min — adjusted by your answers</p>}
         </div>
         <div className="flex shrink-0 items-center gap-2">
           <span className="text-sm font-extrabold text-brand-600">
@@ -171,7 +174,7 @@ function ServiceCard({
                   <div>
                     <p className="m-0 text-xs font-semibold text-ink-800">{pkg.name}</p>
                     {pkg.desc && <p className="m-0 text-[11px] text-ink-500">{pkg.desc}</p>}
-                    <p className="m-0 mt-0.5 text-[11px] text-ink-400">{pkg.duration} min</p>
+                    <DurationNote duration={pkg.duration} durationMode={pkg.durationMode} />
                   </div>
                 </div>
                 <span className="shrink-0 text-xs font-semibold text-ink-600">
@@ -208,6 +211,7 @@ function ServiceCard({
                             <div>
                               <p className="m-0 text-xs font-semibold text-ink-800">{opt.name}</p>
                               {opt.desc && <p className="m-0 text-[11px] text-ink-500">{opt.desc}</p>}
+                              <DurationNote duration={opt.duration ?? 0} durationMode={opt.durationMode} />
                             </div>
                           </div>
                           <span className="shrink-0 text-xs font-semibold text-ink-600">
@@ -229,6 +233,9 @@ function ServiceCard({
                 {formatCurrency(total, { estimate: true })}
               </p>
               <span className="text-[10px] text-ink-400">Estimated — final price confirmed at checkout</span>
+              <p className="m-0 mt-0.5 text-[10px] text-ink-400">
+                {flexible ? `About ${duration} min — adjusted by your answers` : `${duration} min`}
+              </p>
             </div>
             <button
               type="button"
@@ -242,5 +249,14 @@ function ServiceCard({
         </div>
       )}
     </Card>
+  );
+}
+
+function DurationNote({ duration, durationMode }: { duration: number; durationMode?: DurationMode }) {
+  if (!duration) return null;
+  return (
+    <p className="m-0 mt-0.5 text-[11px] text-ink-400">
+      +{duration} min{durationMode === "flexible" ? ", adjusted by your answers" : ""}
+    </p>
   );
 }
