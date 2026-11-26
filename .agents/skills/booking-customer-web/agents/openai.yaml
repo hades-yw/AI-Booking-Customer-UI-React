@@ -1,0 +1,4 @@
+interface:
+  display_name: "customer web"
+  short_description: "Maintain the active React booking and checkout journey"
+  default_prompt: "Use $booking-customer-web for this booking task."
