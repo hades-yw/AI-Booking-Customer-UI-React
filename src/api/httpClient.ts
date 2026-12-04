@@ -806,6 +806,8 @@ export const httpApiClient: ApiClient = {
           coupon_code: payload.couponCode || undefined,
           remarks: payload.customer.notes || undefined,
           house_rules_accepted: payload.houseRulesAccepted,
+          whatsapp_reminder_opt_in: payload.whatsappReminderOptIn,
+          whatsapp_marketing_opt_in: payload.whatsappMarketingOptIn,
           slots: [
             {
               start_time: localNaiveToUtcIso(schedule.startTime, payload.tenantTimezone),

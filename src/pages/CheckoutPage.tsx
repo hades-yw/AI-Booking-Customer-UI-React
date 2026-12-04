@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
 import { api } from '../api';
 import { paymentApi } from '../api/httpClient';
+import { useAuth } from '../context/AuthContext';
 import { useBookingAvailability } from '../lib/useBookingAvailability';
 import { BookingAvailabilityNotice } from '../components/ui/BookingAvailabilityNotice';
 import { BottomActionBar } from '../components/layout/BottomActionBar';
@@ -22,6 +23,8 @@ const labels: Record<Option,string> = {venue:'Pay at venue', full:'Pay in full o
 export function CheckoutPage() {
   const navigate=useNavigate();
   const {merchant,pkg,schedule,customer,paymentMethod,couponCode,quote,answers,houseRulesAccepted,setHouseRulesAccepted,clearSavedDraft,reset}=useBookingFlow();
+  const {authenticated}=useAuth();
+  const [reminderOptIn,setReminderOptIn]=useState(true);const [marketingOptIn,setMarketingOptIn]=useState(false);
   const availability = useBookingAvailability(merchant?.id);
   const options = availability.options;
   const [option,setOption]=useState<Option>('venue');
@@ -46,13 +49,14 @@ export function CheckoutPage() {
     setSubmitting(true);setError('');
     try{
       if(!customer.email||!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(customer.email))throw new Error('Enter a valid email on the details step.');
-      const fingerprint=JSON.stringify([merchant.id,pkg,schedule,customer.phone,customer.email,option,couponCode,sentAnswers,houseRulesAccepted]);
+      const fingerprint=JSON.stringify([merchant.id,pkg,schedule,customer.phone,customer.email,option,couponCode,sentAnswers,houseRulesAccepted,reminderOptIn,authenticated&&marketingOptIn]);
       const storageKey='booking-request:'+fingerprint;
       requestKey.current=sessionStorage.getItem(storageKey)||crypto.randomUUID();sessionStorage.setItem(storageKey,requestKey.current);
       const result=await api.createBooking({tenantSlug:merchant.id,tenantTimezone:merchant.timezone??'Asia/Kuala_Lumpur',
         merchant,pkg,schedule,customer,paymentMethod,paymentOption:option,requestKey:requestKey.current,
         serviceId:Number(pkg.id),packageId:pkg.selectedPackages[0]?Number(pkg.selectedPackages[0].id):undefined,
-        optionIds:pkg.selectedOptions.map(o=>Number(o.id)),couponCode:couponCode||undefined,answers:sentAnswers,houseRulesAccepted:Boolean(houseRules)&&houseRulesAccepted});
+        optionIds:pkg.selectedOptions.map(o=>Number(o.id)),couponCode:couponCode||undefined,answers:sentAnswers,houseRulesAccepted:Boolean(houseRules)&&houseRulesAccepted,
+        whatsappReminderOptIn:reminderOptIn,whatsappMarketingOptIn:authenticated?marketingOptIn:undefined});
       sessionStorage.removeItem(storageKey);
       setConfirmation(result);
       if(result.bookingAccessToken)sessionStorage.setItem(`booking-access:${result.id}`,result.bookingAccessToken);
@@ -80,6 +84,11 @@ export function CheckoutPage() {
   return <PageContainer><TopNav title="Checkout"/><main className="mx-auto w-full max-w-3xl space-y-5 p-5 pb-28">
     <section className={shell}><h1 className="mb-4 text-xl font-bold">Review your booking</h1><Row label="Business" value={merchant.name}/><Row label="Service" value={pkg.name}/><Row label="Date" value={formatDate(schedule.date)}/><Row label="Time" value={schedule.slot}/><Row label="Customer" value={customer.name}/><Row label="Email" value={customer.email||'-'}/><Row label="Phone" value={customer.phone}/>{answerSummary.map(a=><Row key={a.question} label={a.question} value={a.value}/>)}</section>
     {houseRules&&<section className={shell}><h2 className="mb-3 font-bold">House rules</h2><div className="mb-3 max-h-48 overflow-y-auto text-sm text-ink-600" dangerouslySetInnerHTML={{__html:houseRules}}/><label className="flex cursor-pointer items-start gap-2 text-sm font-semibold"><input type="checkbox" className="mt-1" checked={houseRulesAccepted} onChange={e=>setHouseRulesAccepted(e.target.checked)}/><span>I have read and accept the house rules{houseRulesRequired&&<span className="text-red-500"> *</span>}</span></label></section>}
+    <section className={shell}><h2 className="mb-3 font-bold">WhatsApp messages</h2>
+      <label className="flex cursor-pointer items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={reminderOptIn} onChange={e=>setReminderOptIn(e.target.checked)}/><span>Send me a WhatsApp reminder before my appointment to {customer.phone}.</span></label>
+      {authenticated&&<label className="mt-3 flex cursor-pointer items-start gap-2 text-sm"><input type="checkbox" className="mt-1" checked={marketingOptIn} onChange={e=>setMarketingOptIn(e.target.checked)}/><span>WhatsApp me when it is time to book again with {merchant.name}. You can reply STOP at any time.</span></label>}
+      <p className="mt-3 text-xs text-ink-500">Reply STOP to any message to stop all WhatsApp messages from this service.</p>
+    </section>
     <section className={shell}><h2 className="mb-3 font-bold">How would you like to pay?</h2><BookingAvailabilityNotice availability={availability}/>
       <div className="space-y-3">{options?.options.map(o=><label key={o} className="flex cursor-pointer items-center gap-3 rounded-xl border border-ink-100 p-4"><input type="radio" name="payment-option" checked={option===o} onChange={()=>setOption(o)}/><span>{labels[o]}{o==='deposit'?` · up to ${formatCurrency(options.deposit_sen/100)}`:''}</span></label>)}</div>
       <p className="mt-3 text-sm text-ink-500">{option==='venue'?'Your booking is confirmed without online payment. Pay the business at your appointment.':'You will continue to Billplz to choose FPX, card or an available wallet. Confirmation follows verified payment.'}</p>

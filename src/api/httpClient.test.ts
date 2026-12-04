@@ -33,6 +33,19 @@ describe("optional booking authentication", () => {
     expect(new Headers(init?.headers).has("Authorization")).toBe(false);
   });
 
+  it("maps the WhatsApp choices and leaves them out when not asked", async () => {
+    setAccessTokenProvider(async () => undefined);
+    await httpApiClient.createBooking({ ...payload, whatsappReminderOptIn: false, whatsappMarketingOptIn: true });
+    const asked = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect(asked.whatsapp_reminder_opt_in).toBe(false);
+    expect(asked.whatsapp_marketing_opt_in).toBe(true);
+    vi.mocked(fetch).mockClear();
+    await httpApiClient.createBooking(payload);
+    const silent = JSON.parse(String(vi.mocked(fetch).mock.calls[0][1]?.body));
+    expect("whatsapp_reminder_opt_in" in silent).toBe(false);
+    expect("whatsapp_marketing_opt_in" in silent).toBe(false);
+  });
+
   it("uses the current Keycloak token for a signed-in booking", async () => {
     setAccessTokenProvider(async () => "customer-token");
     await httpApiClient.createBooking(payload);

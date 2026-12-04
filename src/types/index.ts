@@ -272,6 +272,9 @@ export interface CreateBookingPayload {
   couponCode?: string;
   answers: BookingAnswerInput[];
   houseRulesAccepted: boolean;
+  /** Explicit WhatsApp choices. Marketing is only honoured by the server for signed-in customers. */
+  whatsappReminderOptIn?: boolean;
+  whatsappMarketingOptIn?: boolean;
 }
 
 export interface AuthUser {
