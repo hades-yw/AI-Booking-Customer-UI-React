@@ -17,6 +17,8 @@ import { ModeToggle, type ScheduleMode } from "../features/booking/ModeToggle";
 import { QuestionsForm } from "../features/booking/QuestionsForm";
 import { StaffPicker } from "../features/booking/StaffPicker";
 import { TimeSlotGrid } from "../features/booking/TimeSlotGrid";
+import { WaitlistModal } from "../features/booking/WaitlistModal";
+import { useFeatures } from "../context/FeaturesContext";
 import { cleanAnswers, durationLabel, hasUnansweredRequired, questionsFor, requestedDuration } from "../lib/booking";
 import { formatDate, toISODate } from "../lib/date";
 import { formatCurrency, gradientStyle } from "../lib/style";
@@ -172,6 +174,10 @@ export function BookingPage() {
   const navigate = useNavigate();
   const { merchant, pkg, setSchedule, answers, setAnswers } = useBookingFlow();
   const bookingAvailability = useBookingAvailability(merchant?.id);
+  const { isEnabled } = useFeatures();
+  const waitlistEnabled = isEnabled("waitlist");
+  // The full slot the customer tapped "Join waitlist" on, plus which staff member it was for (staff mode only).
+  const [waitlistTarget, setWaitlistTarget] = useState<{ slot: TimeSlot; staffId?: string } | null>(null);
 
   // "By Date" mode state (existing flow, unchanged)
   const [selectedDay, setSelectedDay] = useState(0);
@@ -414,7 +420,12 @@ export function BookingPage() {
                     <p className="mb-3 flex items-center gap-1.5 text-[13px] font-bold text-ink-900">
                       <Clock size={14} className="text-brand-500" /> Available Times — {formatDate(day.date)}
                     </p>
-                    <TimeSlotGrid slots={day.slots} selected={selectedSlot?.label ?? null} onSelect={setSelectedSlot} />
+                    <TimeSlotGrid
+                      slots={day.slots}
+                      selected={selectedSlot?.label ?? null}
+                      onSelect={setSelectedSlot}
+                      onJoinWaitlist={waitlistEnabled ? (slot) => setWaitlistTarget({ slot }) : undefined}
+                    />
                   </div>
                 </>
               )}
@@ -459,6 +470,9 @@ export function BookingPage() {
                     slots={staffModeSlots}
                     selected={selectedSlotStaff?.label ?? null}
                     onSelect={setSelectedSlotStaff}
+                    onJoinWaitlist={
+                      waitlistEnabled ? (slot) => setWaitlistTarget({ slot, staffId: selectedStaffId ?? undefined }) : undefined
+                    }
                   />
                 )}
               </div>
@@ -516,6 +530,17 @@ export function BookingPage() {
           Proceed to Confirmation <ArrowRight size={16} />
         </PrimaryButton>
       </BottomActionBar>
+
+      {waitlistTarget && merchant && pkg && (
+        <WaitlistModal
+          tenantSlug={merchant.id}
+          serviceId={Number(pkg.id)}
+          staffId={waitlistTarget.staffId ? Number(waitlistTarget.staffId) : undefined}
+          staffName={waitlistTarget.staffId ? staffList?.find((st) => st.id === waitlistTarget.staffId)?.name : undefined}
+          slot={waitlistTarget.slot}
+          onClose={() => setWaitlistTarget(null)}
+        />
+      )}
 
       <Footer />
     </PageContainer>

@@ -1,6 +1,7 @@
 import { useRoutes } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
 import { BookingFlowProvider } from "./context/BookingFlowContext";
+import { FeaturesProvider } from "./context/FeaturesContext";
 import { FavoritesProvider } from "./context/FavoritesContext";
 import { routes } from "./routes";
 
@@ -10,6 +11,7 @@ function AppRoutes() {
 
 export default function App() {
   return (
+    <FeaturesProvider>
     <AuthProvider>
       <FavoritesProvider>
         <BookingFlowProvider>
@@ -17,5 +19,6 @@ export default function App() {
         </BookingFlowProvider>
       </FavoritesProvider>
     </AuthProvider>
+    </FeaturesProvider>
   );
 }

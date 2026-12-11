@@ -9,9 +9,12 @@ import type {
   FavoriteMerchant,
   Merchant,
   ProfileUpdate,
+  PublicFeatures,
   Quote,
   Staff,
   StaffDayAvailability,
+  WaitlistEntry,
+  WaitlistJoinRequest,
 } from "../types";
 
 // ─── API CLIENT CONTRACT ────────────────────────────────────────────────────
@@ -21,6 +24,7 @@ import type {
 // to change.
 
 export interface ApiClient {
+  getFeatures(): Promise<PublicFeatures>;
   getCategories(): Promise<string[]>;
   getMerchants(params?: { category?: string; search?: string }): Promise<Merchant[]>;
   getMerchant(id: string): Promise<Merchant | undefined>;
@@ -44,6 +48,9 @@ export interface ApiClient {
   createBooking(payload: CreateBookingPayload): Promise<BookingConfirmation>;
   getBookingReceipt(tenantSlug: string, bookingRef: string): Promise<BookingReceipt | undefined>;
   uploadPaymentReceipt(tenantSlug: string, bookingId: number, file: File): Promise<{ url: string }>;
+  joinWaitlist(tenantSlug: string, request: WaitlistJoinRequest): Promise<WaitlistEntry>;
+  getWaitlistEntry(tenantSlug: string, token: string): Promise<WaitlistEntry>;
+  leaveWaitlist(tenantSlug: string, token: string): Promise<WaitlistEntry>;
   getMe(): Promise<AuthUser>;
   updateProfile(update: ProfileUpdate): Promise<AuthUser>;
   getMyBookings(): Promise<BookingSummary[]>;

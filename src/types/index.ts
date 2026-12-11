@@ -349,3 +349,36 @@ export interface BookingReceipt {
   // still-pending booking doesn't re-prompt for upload once one is on file.
   paymentProofUploaded: boolean;
 }
+
+/** Platform-admin controlled feature flags (GET /v1/public/features). Unknown flags default to enabled. */
+export interface PublicFeatures {
+  flags: Record<string, boolean>;
+  /** Extra per-flag values. `default_merchant_slug` (where `/` redirects when the landing page is off) is null if unset or not publicly reachable. */
+  settings: Record<string, string | null>;
+}
+
+export type WaitlistStatus = "waiting" | "offered" | "converted" | "expired" | "cancelled";
+
+/** The caller's own waitlist entry (they hold `token`). `desiredStart` is real UTC; show it in `tenantTimezone`. */
+export interface WaitlistEntry {
+  token: string;
+  status: WaitlistStatus;
+  serviceName?: string;
+  desiredStart: string;
+  desiredEnd: string;
+  offerExpiresAt?: string;
+  /** 1-based place in the FIFO queue; only present while `waiting`. */
+  position?: number;
+  tenantTimezone?: string;
+}
+
+export interface WaitlistJoinRequest {
+  serviceId: number;
+  staffId?: number;
+  /** Tenant-local naive start, exactly as the availability endpoints returned it. */
+  startTimeLocalNaive: string;
+  durationMinutes: number;
+  name: string;
+  email: string;
+  phone?: string;
+}

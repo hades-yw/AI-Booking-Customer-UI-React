@@ -15,7 +15,8 @@ export function DateStrip({ availability, selectedIndex, onSelect, onOpenCalenda
       <div className="flex w-max gap-2 pb-1 md:w-full md:flex-wrap">
         {availability.map((av, i) => {
           const isSelected = selectedIndex === i;
-          const hasSlots = av.slots.length > 0;
+          const hasSlots = av.slots.some((slot) => slot.available);
+          const isFull = !hasSlots && av.slots.length > 0; // every slot taken: still joinable via the waitlist
           return (
             <button
               key={av.date}
@@ -40,7 +41,7 @@ export function DateStrip({ availability, selectedIndex, onSelect, onOpenCalenda
               <div
                 className={[
                   "mt-1 h-1.5 w-1.5 rounded-full",
-                  !hasSlots ? "bg-red-400" : isSelected ? "bg-white/50" : "bg-emerald-400",
+                  isFull ? "bg-amber-400" : !hasSlots ? "bg-red-400" : isSelected ? "bg-white/50" : "bg-emerald-400",
                 ].join(" ")}
               />
             </button>

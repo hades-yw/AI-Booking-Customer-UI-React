@@ -117,6 +117,9 @@ function saveMockFavorites(favorites: Record<number, FavoriteMerchant[]>): void 
 const mockFavorites: Record<number, FavoriteMerchant[]> = loadMockFavorites();
 
 export const mockApiClient: ApiClient = {
+  async getFeatures() {
+    return delay({ flags: { landing_page: true }, settings: {} });
+  },
   async getCategories() {
     return delay([...CATEGORIES]);
   },
@@ -135,6 +138,16 @@ export const mockApiClient: ApiClient = {
 
   async getMerchant(id) {
     return delay(MERCHANTS.find((m) => m.id === id));
+  },
+
+  async joinWaitlist() {
+    throw new ApiError("The waitlist needs the live backend.", 501);
+  },
+  async getWaitlistEntry() {
+    throw new ApiError("The waitlist needs the live backend.", 501);
+  },
+  async leaveWaitlist() {
+    throw new ApiError("The waitlist needs the live backend.", 501);
   },
 
   async getAvailability(merchantId, packageId) {

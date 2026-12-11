@@ -21,6 +21,7 @@ import type {
   Staff,
   StaffDayAvailability,
   TimeSlot,
+  WaitlistEntry,
 } from "../types";
 
 // ─── HTTP API CLIENT ─────────────────────────────────────────────────────────
@@ -161,6 +162,35 @@ interface BackendAvailableSlots {
   total_slots: number;
   total_available_slots: number;
   message?: string;
+}
+
+// Occupied slots are kept (available: false) so the UI can show them as full and offer the waitlist.
+function toTimeSlot(s: BackendTimeSlot): TimeSlot {
+  return { label: formatSlotLabel(s.start_time), startTime: s.start_time, endTime: s.end_time, available: s.available };
+}
+
+interface BackendWaitlistEntry {
+  token: string;
+  status: WaitlistEntry["status"];
+  service_name: string | null;
+  desired_start: string;
+  desired_end: string;
+  offer_expires_at: string | null;
+  position: number | null;
+  tenant_timezone: string | null;
+}
+
+function toWaitlistEntry(w: BackendWaitlistEntry): WaitlistEntry {
+  return {
+    token: w.token,
+    status: w.status,
+    serviceName: w.service_name ?? undefined,
+    desiredStart: w.desired_start,
+    desiredEnd: w.desired_end,
+    offerExpiresAt: w.offer_expires_at ?? undefined,
+    position: w.position ?? undefined,
+    tenantTimezone: w.tenant_timezone ?? undefined,
+  };
 }
 
 interface BackendStaffSlots {
@@ -656,6 +686,12 @@ function toFavoriteMerchant(res: BackendFavoriteTenant): FavoriteMerchant {
 }
 
 export const httpApiClient: ApiClient = {
+  async getFeatures() {
+    const res = await request<{ flags: Record<string, boolean>; settings: Record<string, string | null> }>(
+      "/public/features",
+    );
+    return { flags: res.flags, settings: res.settings };
+  },
   async getCategories() {
     const sectors = await request<{ sector: string; tenant_count: number }[]>(
       "/public/tenants/business-sectors",
@@ -698,14 +734,7 @@ export const httpApiClient: ApiClient = {
         );
         return {
           date,
-          slots: res.available_slots.map(
-            (s): TimeSlot => ({
-              label: formatSlotLabel(s.start_time),
-              startTime: s.start_time,
-              endTime: s.end_time,
-              available: true,
-            }),
-          ),
+          slots: res.slots.map(toTimeSlot),
         } satisfies DayAvailability;
       }),
     );
@@ -718,14 +747,7 @@ export const httpApiClient: ApiClient = {
     );
     return {
       date,
-      slots: res.available_slots.map(
-        (s): TimeSlot => ({
-          label: formatSlotLabel(s.start_time),
-          startTime: s.start_time,
-          endTime: s.end_time,
-          available: true,
-        }),
-      ),
+      slots: res.slots.map(toTimeSlot),
     };
   },
 
@@ -743,16 +765,7 @@ export const httpApiClient: ApiClient = {
         date,
         staffId: String(s.staff_id),
         staffName: s.staff_name,
-        slots: s.slots
-          .filter((sl) => sl.available)
-          .map(
-            (sl): TimeSlot => ({
-              label: formatSlotLabel(sl.start_time),
-              startTime: sl.start_time,
-              endTime: sl.end_time,
-              available: sl.available,
-            }),
-          ),
+        slots: s.slots.map(toTimeSlot),
       }),
     );
   },
@@ -837,6 +850,36 @@ export const httpApiClient: ApiClient = {
       discountAmount: Number(res.discount_amount),
       couponCode: payload.couponCode,
     } satisfies BookingConfirmation;
+  },
+
+  async joinWaitlist(tenantSlug, req) {
+    const res = await request<BackendWaitlistEntry>(
+      `/public/waitlist/${tenantSlug}`,
+      {
+        method: "POST",
+        body: JSON.stringify({
+          service_id: req.serviceId,
+          staff_id: req.staffId,
+          start_time: req.startTimeLocalNaive, // the backend expects tenant-local naive here, as returned by availability
+          duration_minutes: req.durationMinutes,
+          guest_name: req.name,
+          guest_email: req.email,
+          guest_phone: req.phone || undefined,
+        }),
+      },
+      "optional",
+    );
+    return toWaitlistEntry(res);
+  },
+
+  async getWaitlistEntry(tenantSlug, token) {
+    return toWaitlistEntry(await request<BackendWaitlistEntry>(`/public/waitlist/${tenantSlug}/${token}`));
+  },
+
+  async leaveWaitlist(tenantSlug, token) {
+    return toWaitlistEntry(
+      await request<BackendWaitlistEntry>(`/public/waitlist/${tenantSlug}/${token}`, { method: "DELETE" }),
+    );
   },
 
   uploadPaymentReceipt(tenantSlug, bookingId, file) {
