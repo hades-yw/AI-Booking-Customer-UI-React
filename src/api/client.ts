@@ -1,6 +1,7 @@
 import type {
   AuthUser,
   BookingAnswerInput,
+  BookingCancellationRequest,
   BookingConfirmation,
   BookingReceipt,
   BookingSummary,
@@ -54,6 +55,8 @@ export interface ApiClient {
   getMe(): Promise<AuthUser>;
   updateProfile(update: ProfileUpdate): Promise<AuthUser>;
   getMyBookings(): Promise<BookingSummary[]>;
+  requestBookingCancellation(tenantSlug: string, bookingRef: string, reason?: string): Promise<BookingCancellationRequest>;
+  getMyCancellationRequests(): Promise<BookingCancellationRequest[]>;
   getFavorites(): Promise<FavoriteMerchant[]>;
   addFavorite(tenantSlug: string): Promise<FavoriteMerchant>;
   removeFavorite(tenantSlug: string): Promise<void>;

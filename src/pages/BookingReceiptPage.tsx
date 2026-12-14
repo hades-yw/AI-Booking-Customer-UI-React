@@ -8,6 +8,7 @@ import { PageContainer } from "../components/layout/PageContainer";
 import { TopNav } from "../components/layout/TopNav";
 import { ErrorState, LoadingState } from "../components/ui/AsyncState";
 import { PrimaryButton } from "../components/ui/PrimaryButton";
+import { useAuth } from "../context/AuthContext";
 import { Row } from "../components/ui/Row";
 import { formatUtcDate, formatUtcTime } from "../lib/date";
 import { formatCurrency } from "../lib/style";
@@ -57,10 +58,50 @@ export function BookingReceiptPage() {
     }
   };
 
+  // Cancelling is a request to the merchant, only for bookings made while signed in.
+  // A booking is "mine" when it appears in my bookings; anything else (guest bookings,
+  // someone else's reference) is shown the contact-the-merchant remark instead.
+  const { authenticated } = useAuth();
+  const [requestVersion, setRequestVersion] = useState(0);
+  const { data: myBookings } = useAsync(
+    () => (authenticated ? api.getMyBookings() : Promise.resolve([])),
+    [authenticated],
+  );
+  const { data: myRequests } = useAsync(
+    () => (authenticated ? api.getMyCancellationRequests() : Promise.resolve([])),
+    [authenticated, requestVersion],
+  );
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [cancelReason, setCancelReason] = useState("");
+  const [cancelling, setCancelling] = useState(false);
+  const [cancelError, setCancelError] = useState<string | null>(null);
+
+  const handleRequestCancel = async () => {
+    if (!receipt || !merchantId) return;
+    setCancelling(true);
+    setCancelError(null);
+    try {
+      await api.requestBookingCancellation(merchantId, receipt.bookingRef, cancelReason.trim() || undefined);
+      setCancelOpen(false);
+      setCancelReason("");
+      setRequestVersion((v) => v + 1);
+    } catch (err) {
+      setCancelError(err instanceof ApiError ? err.message : "Could not send your request. Please try again.");
+    } finally {
+      setCancelling(false);
+    }
+  };
+
   const statusMeta = receipt ? STATUS_META[receipt.status] : undefined;
   const StatusIcon = statusMeta?.icon ?? CheckCircle;
   const isPending = receipt?.status === "pending";
   const isCancelled = receipt?.status === "cancelled" || receipt?.status === "rejected";
+  const isMine = Boolean(receipt && myBookings?.some((b) => b.bookingRef === receipt.bookingRef));
+  const isActive = receipt?.status === "pending" || receipt?.status === "approved";
+  const isUpcoming = Boolean(receipt && new Date(receipt.startTime).getTime() > Date.now());
+  const latestRequest = myRequests?.find((r) => r.bookingRef === receipt?.bookingRef);
+  const requestPending = latestRequest?.status === "pending";
+  const requestDeclined = latestRequest?.status === "rejected" && isActive;
   const receiptOnFile = receiptUploaded || Boolean(receipt?.paymentProofUploaded);
 
   return (
@@ -180,6 +221,69 @@ export function BookingReceiptPage() {
                 <p className="m-0 text-[13px] leading-relaxed text-red-600">
                   {receipt.cancellationReason || "No reason was provided."}
                 </p>
+              </div>
+            )}
+
+            {isActive && isUpcoming && (
+              <div className="mt-5 w-full rounded-[20px] border border-ink-100 bg-white p-5 text-left">
+                {requestPending ? (
+                  <>
+                    <p className="mb-1.5 text-[13px] font-bold text-ink-900">Cancellation requested</p>
+                    <p className="m-0 text-[13px] leading-relaxed text-ink-500">
+                      {receipt.merchant.name} will review your request. Your booking stays active until they approve it.
+                    </p>
+                  </>
+                ) : isMine ? (
+                  <>
+                    {requestDeclined && (
+                      <p className="mb-3 text-[13px] leading-relaxed text-red-600">
+                        {receipt.merchant.name} declined your last request
+                        {latestRequest?.decisionRemarks ? `: ${latestRequest.decisionRemarks}` : "."} Your booking is still active.
+                      </p>
+                    )}
+                    {!cancelOpen ? (
+                      <button
+                        type="button"
+                        onClick={() => setCancelOpen(true)}
+                        className="cursor-pointer rounded-xl border-[1.5px] border-red-200 bg-white px-4 py-2.5 text-[13px] font-bold text-red-600"
+                      >
+                        Request cancellation
+                      </button>
+                    ) : (
+                      <>
+                        <p className="mb-2 text-[13px] text-ink-500">
+                          The merchant must approve cancellations. If you paid online, any refund is arranged with them directly.
+                        </p>
+                        <textarea
+                          value={cancelReason}
+                          onChange={(e) => setCancelReason(e.target.value)}
+                          placeholder="Reason (optional)"
+                          rows={3}
+                          className="mb-2.5 w-full resize-none rounded-xl border-[1.5px] border-ink-200 bg-ink-50 p-3 font-sans text-[13px] text-ink-700 outline-none focus:border-brand-500"
+                        />
+                        {cancelError && <p className="mb-2 text-xs font-medium text-red-500">{cancelError}</p>}
+                        <PrimaryButton fullWidth disabled={cancelling} onClick={handleRequestCancel}>
+                          {cancelling ? "Sending…" : "Send cancellation request"}
+                        </PrimaryButton>
+                        <button
+                          type="button"
+                          onClick={() => setCancelOpen(false)}
+                          className="mt-2 w-full cursor-pointer border-0 bg-transparent text-[13px] font-semibold text-ink-500"
+                        >
+                          Keep my booking
+                        </button>
+                      </>
+                    )}
+                  </>
+                ) : (
+                  <p className="m-0 text-[13px] leading-relaxed text-ink-500">
+                    Bookings made as a guest can't be cancelled online. To cancel, please contact {receipt.merchant.name}
+                    {receipt.merchant.phone || receipt.merchant.email
+                      ? ` on ${[receipt.merchant.phone, receipt.merchant.email].filter(Boolean).join(" or ")}`
+                      : ""}
+                    .
+                  </p>
+                )}
               </div>
             )}
 

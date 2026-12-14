@@ -8,6 +8,7 @@ import type {
   BookingConfirmation,
   BookingQuestion,
   BookingReceipt,
+  BookingCancellationRequest,
   BookingSummary,
   CreateBookingPayload,
   DayAvailability,
@@ -678,6 +679,27 @@ function toBookingReceipt(res: BackendPublicBooking, merchant: Merchant): Bookin
   };
 }
 
+interface BackendBookingRequest {
+  id: number;
+  booking_number: string | null;
+  request_type: "cancel" | "reschedule";
+  status: "pending" | "approved" | "rejected";
+  reason: string | null;
+  decision_remarks: string | null;
+  created_at: string;
+}
+
+function toCancellationRequest(res: BackendBookingRequest): BookingCancellationRequest {
+  return {
+    id: res.id,
+    bookingRef: res.booking_number ?? "",
+    status: res.status,
+    reason: res.reason ?? undefined,
+    decisionRemarks: res.decision_remarks ?? undefined,
+    createdAt: res.created_at,
+  };
+}
+
 function toFavoriteMerchant(res: BackendFavoriteTenant): FavoriteMerchant {
   return {
     merchant: tenantCardToMerchant(res.tenant),
@@ -918,6 +940,20 @@ export const httpApiClient: ApiClient = {
       if (err instanceof ApiError && err.status === 404) return undefined;
       throw err;
     }
+  },
+
+  async requestBookingCancellation(tenantSlug: string, bookingRef: string, reason?: string) {
+    const res = await request<BackendBookingRequest>(
+      `/booking-requests/customer/${tenantSlug}`,
+      { method: "POST", body: JSON.stringify({ booking_number: bookingRef, request_type: "cancel", reason: reason || null }) },
+      "required",
+    );
+    return toCancellationRequest(res);
+  },
+
+  async getMyCancellationRequests() {
+    const res = await request<BackendBookingRequest[]>("/booking-requests/customer/me", undefined, "required");
+    return res.filter((r) => r.request_type === "cancel").map(toCancellationRequest);
   },
 
   async getFavorites() {

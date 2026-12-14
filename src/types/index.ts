@@ -350,6 +350,18 @@ export interface BookingReceipt {
   paymentProofUploaded: boolean;
 }
 
+// A customer's request to cancel a booking (POST /booking-requests/customer/{slug}).
+// Every cancellation needs the merchant's approval; the booking stays active until then.
+export interface BookingCancellationRequest {
+  id: number;
+  bookingRef: string;
+  status: "pending" | "approved" | "rejected";
+  reason?: string;
+  // The merchant's note when they approved/declined.
+  decisionRemarks?: string;
+  createdAt: string;
+}
+
 /** Platform-admin controlled feature flags (GET /v1/public/features). Unknown flags default to enabled. */
 export interface PublicFeatures {
   flags: Record<string, boolean>;

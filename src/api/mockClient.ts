@@ -4,6 +4,7 @@ import { CATEGORIES, MERCHANTS } from "./mockData";
 import type {
   AuthUser,
   BookingConfirmation,
+  BookingCancellationRequest,
   BookingSummary,
   CreateBookingPayload,
   DayAvailability,
@@ -271,6 +272,14 @@ export const mockApiClient: ApiClient = {
   async getBookingReceipt(_tenantSlug: string, _bookingRef: string) {
     // Mock client has no booking-history store — see getMyBookings above.
     return delay(undefined);
+  },
+
+  async requestBookingCancellation(_tenantSlug: string, bookingRef: string, reason?: string) {
+    return delay({ id: 1, bookingRef, status: "pending" as const, reason, createdAt: new Date().toISOString() });
+  },
+
+  async getMyCancellationRequests() {
+    return delay([] as BookingCancellationRequest[]);
   },
 
   async getFavorites() {
