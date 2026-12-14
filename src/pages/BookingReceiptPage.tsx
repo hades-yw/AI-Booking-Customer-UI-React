@@ -245,7 +245,7 @@ export function BookingReceiptPage() {
                       <button
                         type="button"
                         onClick={() => setCancelOpen(true)}
-                        className="cursor-pointer rounded-xl border-[1.5px] border-red-200 bg-white px-4 py-2.5 text-[13px] font-bold text-red-600"
+                        className="w-full cursor-pointer rounded-xl border-[1.5px] border-red-200 bg-white px-4 py-2.5 text-[13px] font-bold text-red-600"
                       >
                         Request cancellation
                       </button>

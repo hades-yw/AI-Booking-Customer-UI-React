@@ -73,8 +73,8 @@ export function CheckoutPage() {
       <p className="font-bold">{confirmation.bookingRef}</p><p>{merchant.name}</p><div className={shell}><Row label="Booking total" value={formatCurrency(confirmation.total)}/><Row label="Paid" value={formatCurrency((summary?.paid_sen||0)/100)}/><Row label="Outstanding" value={formatCurrency((summary?.outstanding_sen||0)/100)}/></div>
       <p>{confirmation.status==='approved'?'Your appointment is reserved. Any outstanding amount is payable at the venue.':'Your slot is held for 30 minutes. Payment must be verified to confirm it.'}</p>
       {error&&<p role="alert" className="text-red-700">{error}</p>}
-      {confirmation.status!=='approved'&&<PrimaryButton disabled={submitting} onClick={()=>{setSubmitting(true);void paymentApi.checkout(confirmation.id,confirmation.bookingAccessToken||'',window.location.origin+'/payments/return').then(a=>{sessionStorage.setItem(`payment-booking:${a.id}`,String(confirmation.id));if(a.payment_url)window.location.assign(a.payment_url);else navigate(`/payments/return?attempt=${encodeURIComponent(a.id)}`);}).catch(e=>setError(e.message)).finally(()=>setSubmitting(false));}}>Continue payment</PrimaryButton>}
-      <PrimaryButton onClick={()=>{reset();navigate('/');}}>Back to home</PrimaryButton>
+      {confirmation.status!=='approved'&&<PrimaryButton fullWidth disabled={submitting} onClick={()=>{setSubmitting(true);void paymentApi.checkout(confirmation.id,confirmation.bookingAccessToken||'',window.location.origin+'/payments/return').then(a=>{sessionStorage.setItem(`payment-booking:${a.id}`,String(confirmation.id));if(a.payment_url)window.location.assign(a.payment_url);else navigate(`/payments/return?attempt=${encodeURIComponent(a.id)}`);}).catch(e=>setError(e.message)).finally(()=>setSubmitting(false));}}>Continue payment</PrimaryButton>}
+      <PrimaryButton fullWidth onClick={()=>{reset();navigate('/');}}>Back to home</PrimaryButton>
     </main></PageContainer>;
   }
   return <PageContainer><TopNav title="Checkout"/><main className="mx-auto w-full max-w-3xl space-y-5 p-5 pb-28">

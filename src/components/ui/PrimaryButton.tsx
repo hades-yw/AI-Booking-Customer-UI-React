@@ -17,7 +17,7 @@ export function PrimaryButton({
       type="button"
       disabled={disabled}
       className={[
-        "flex items-center justify-center gap-2 rounded-2xl border-0 py-3.5 text-sm font-bold transition-all",
+        "flex items-center justify-center gap-2 rounded-2xl border-0 px-5 py-3.5 text-sm font-bold transition-all",
         fullWidth ? "w-full" : "",
         disabled
           ? "cursor-not-allowed bg-ink-200 text-ink-400"

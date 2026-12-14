@@ -18,6 +18,7 @@ import { Row } from "../components/ui/Row";
 import { TextField } from "../components/ui/TextField";
 import { gradientStyle, formatCurrency } from "../lib/style";
 import { api, ApiError } from "../api";
+import { cancellationBadge } from "../lib/booking";
 import { useAuth } from "../context/AuthContext";
 import { useFavorites } from "../context/FavoritesContext";
 import { useAsync } from "../lib/useAsync";
@@ -79,6 +80,12 @@ export function ProfilePage() {
 
   const { data: bookings, loading: bookingsLoading } = useAsync(
     () => (authenticated ? api.getMyBookings() : Promise.resolve([])),
+    [authenticated],
+  );
+
+  // If this fails the list still renders, just without badges.
+  const { data: cancellationRequests } = useAsync(
+    () => (authenticated ? api.getMyCancellationRequests() : Promise.resolve([])),
     [authenticated],
   );
 
@@ -234,6 +241,7 @@ export function ProfilePage() {
             {!bookingsLoading && (bookings ?? []).length > 0 && (
               <div className="flex flex-col gap-2.5">
                 {(bookings ?? []).map((booking) => {
+                  const badge = cancellationBadge(booking, cancellationRequests ?? []);
                   const content = (
                     <>
                       <div className="min-w-0">
@@ -250,6 +258,15 @@ export function ProfilePage() {
                       </div>
                       <div className="flex shrink-0 flex-col items-end gap-1">
                         <StatusPill status={booking.status} />
+                        {badge && (
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                              badge === "requested" ? "bg-amber-100 text-amber-700" : "bg-ink-100 text-ink-600"
+                            }`}
+                          >
+                            {badge === "requested" ? "Cancellation requested" : "Cancellation declined"}
+                          </span>
+                        )}
                         <span className="text-[12px] font-bold text-ink-900">
                           {formatCurrency(booking.totalAmount)}
                         </span>

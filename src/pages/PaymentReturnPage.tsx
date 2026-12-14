@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom';
 import { paymentApi } from '../api/httpClient';
 import type { PaymentAttempt, PaymentSummary } from '../api/httpClient';
 import { formatCurrency } from '../lib/style';
+import { PrimaryButton } from '../components/ui/PrimaryButton';
 
 export function PaymentReturnPage(){
   const [params]=useSearchParams();const id=params.get('attempt')||'';
@@ -16,6 +17,6 @@ export function PaymentReturnPage(){
     <p>{confirmed?'Your payment has been verified by the server.':attempt?.status==='review'?'The business needs to review this payment before confirming your appointment. Please contact them.':'Returning from checkout is not proof of payment. We are waiting for verified confirmation.'}</p>
     {attempt&&<p>Status: {attempt.status}</p>}{summary&&<dl className="space-y-2"><div>Total: {formatCurrency(summary.total_sen/100)}</div><div>Paid: {formatCurrency(summary.paid_sen/100)}</div><div>Due at venue: {formatCurrency(summary.outstanding_sen/100)}</div></dl>}
     {!id&&<p role="alert">No payment reference was provided.</p>}{error&&<p role="alert" className="text-red-700">{error} Use the same browser that started checkout, or sign in to your booking account.</p>}
-    <button className="rounded-xl bg-brand-600 px-4 py-3 text-white" onClick={()=>setRetry(retry+1)}>Check again</button>{attempt?.status==='pending'&&attempt.payment_url&&<a className="block" href={attempt.payment_url}>Return to payment checkout</a>}<Link className="block" to="/">Back to home</Link>
+    <PrimaryButton fullWidth onClick={()=>setRetry(retry+1)}>Check again</PrimaryButton>{attempt?.status==='pending'&&attempt.payment_url&&<a className="block text-center text-sm font-bold text-brand-600" href={attempt.payment_url}>Return to payment checkout</a>}<Link className="block text-center text-sm font-bold text-brand-600" to="/">Back to home</Link>
   </main>;
 }

@@ -1,3 +1,4 @@
+import type { BookingCancellationRequest, BookingSummary } from "../types";
 import type {
   BookingAnswerInput,
   BookingQuestion,
@@ -63,4 +64,20 @@ export function hasUnansweredRequired(questions: BookingQuestion[], answers: Boo
 // Drops empty text answers so they aren't sent to the backend.
 export function cleanAnswers(answers: BookingAnswerInput[]): BookingAnswerInput[] {
   return answers.filter((a) => a.choiceId !== undefined || Boolean(a.textValue?.trim()));
+}
+
+// Badge for an upcoming, still-active booking that has a cancellation request.
+// `requests` come newest first, so the first match is the current one.
+export function cancellationBadge(
+  booking: Pick<BookingSummary, "bookingRef" | "status" | "startTime">,
+  requests: Pick<BookingCancellationRequest, "bookingRef" | "status">[],
+  now: number = Date.now(),
+): "requested" | "declined" | null {
+  const status = booking.status.toLowerCase();
+  if (status !== "pending" && status !== "approved") return null;
+  if (!(new Date(booking.startTime).getTime() > now)) return null;
+  const latest = requests.find((r) => r.bookingRef === booking.bookingRef);
+  if (latest?.status === "pending") return "requested";
+  if (latest?.status === "rejected") return "declined";
+  return null;
 }
